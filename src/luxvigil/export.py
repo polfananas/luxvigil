@@ -37,6 +37,7 @@ FORMAT_VERSION = 3
 # carries one, so nobody bans a customer without thinking twice.
 INNOCENT = {
     "account_farm": "a shared office machine or test devices used by your own team",
+    "invite_ring": "someone with an audience, a teacher or a team lead inviting real people",
     "disposable_emails": "developers or privacy-minded people trying the product",
     "shared_key": "a customer running the same key from servers in several regions",
     "copy_paste_bot": "a legit integration sending a fixed template for its users",
@@ -47,6 +48,7 @@ INNOCENT = {
 # For every check: what an analyst should look at next to confirm or rule it out.
 NEXT = {
     "account_farm": "check signup dates and payment methods of these accounts, real users rarely share a device",
+    "invite_ring": "check when the invited accounts signed up and what invite rewards the inviter got",
     "disposable_emails": "see if these accounts also show up in a stronger finding before doing anything",
     "shared_key": "ask the key owner if they use it from these countries, if not rotate it",
     "copy_paste_bot": "look at the prompt behind the hash and when these accounts signed up",
@@ -65,6 +67,7 @@ def _id(check, *parts):
 # what each finding's cost_usd is the cost of
 BASIS = {
     "account_farm": "requests_on_shared_devices_or_networks",  # likely farms, see the farm block
+    "invite_ring": "all_requests_of_invited_accounts",
     "disposable_emails": "all_requests_of_these_accounts",
     "shared_key": "requests_from_outside_home_country",
     "copy_paste_bot": "requests_with_the_repeated_prompts",
@@ -153,6 +156,21 @@ def to_dict(report, notes=()):
                 "other_cost_usd": _money(b.cost_usd - b.signal_cost_usd - b.big_spenders_cost_usd, known),
             },
             *sorted(b.accounts), known=known,
+        ))
+    for g in report.invites:
+        # likely when at least half the invited accounts have something else off.
+        # The inviter's own spend is never in cost_usd, it's worth a look (see evidence)
+        findings.append(_finding(
+            "invite_ring", "likely" if g.likely else "review", g.why, g.accounts, g.requests, g.cost_usd,
+            {
+                "inviter": g.inviter,
+                "corroborated_accounts": g.corroborated,  # throwaway email or bot prompts
+                "inviter_requests": g.inviter_requests,
+                "inviter_cost_usd": _money(g.inviter_cost_usd, known),
+                "first_seen": _date(g.first_seen),
+                "last_seen": _date(g.last_seen),
+            },
+            g.inviter, *g.accounts, known=known,
         ))
     for k in report.keys:
         findings.append(_finding(

@@ -122,7 +122,7 @@ def main(argv=None):
                             "(by default they're kept, since they could be real repeated requests)")
     scan.add_argument("--users", metavar="PATH",
                       help="with --format new-api/one-api: the users table (CSV, or /api/user/ as JSON), "
-                           "to bring in emails. Only id, username and email are read")
+                           "to bring in emails and who invited whom. Only id, username, email and inviter_id are read")
     scan.add_argument("--quota-per-usd", type=float, metavar="QUOTA",
                       help="with --format new-api/one-api: how much quota is $1, if you changed QuotaPerUnit "
                            "(default 500000)")

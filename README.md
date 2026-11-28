@@ -77,6 +77,7 @@ $ luxvigil demo
 The checks:
 
 - **Account farms**: 5+ accounts first seen on the same device within a few weeks (or on the same network, when they also use throwaway emails or template prompts: a shared network alone proves nothing, think mobile carriers and universities). It's only likely abuse when at least half of them also have a throwaway email or send a bot's prompts, since a class on the same lab computers looks the same. A device shared over months (a library computer, a second-hand phone) or a chain of small shares (a family computer here, a support agent's login there) shows up as worth a look
+- **Invite rings**: one account inviting 5+ accounts that look off (throwaway emails, a bot's prompts), to collect invite rewards and the new accounts' welcome credit. Inviting lots of real people is fine, so it only counts when the invited accounts have something else off. Needs to know who invited whom: an `inviter` column, or `--users` with New API
 - **Disposable emails**: signups from mailinator & friends
 - **Shared / leaked keys**: one key used from many countries in a short window (often a sign it's been stolen and resold)
 - **Copy-paste bots**: different accounts sending the same prompts or templates
@@ -85,7 +86,7 @@ The checks:
 
 Every flag tells you *why* it fired. No black box.
 
-The report keeps two totals apart. **Likely abuse** is what comes from strong signals: what a farm's accounts did on the devices and networks they share, the requests a copy-paste bot sent with its repeated prompts, and the requests from abroad on a key used from all over the world. **Worth a look** is for signals that often have an innocent explanation: a throwaway email (someone testing), accounts on one Gmail inbox (someone with a test account), whatever else a bot's or a farm's accounts did, a bot account that spent 10x+ what the rest did on the repeated prompts (more likely a customer whose prompt got copied), accounts sharing a device that don't add up to a farm, and spend spikes (a launch, a batch job). Each request is counted once, in the stronger of the two, so one account can have some of each.
+The report keeps two totals apart. **Likely abuse** is what comes from strong signals: what a farm's accounts did on the devices and networks they share, the requests a copy-paste bot sent with its repeated prompts, everything the accounts of an invite ring did, and the requests from abroad on a key used from all over the world. **Worth a look** is for signals that often have an innocent explanation: a throwaway email (someone testing), accounts on one Gmail inbox (someone with a test account), whatever else a bot's or a farm's accounts did, what an inviter spent itself, invite rings where fewer than half the accounts look off, a bot account that spent 10x+ what the rest did on the repeated prompts (more likely a customer whose prompt got copied), accounts sharing a device that don't add up to a farm, and spend spikes (a launch, a batch job). Each request is counted once, in the stronger of the two, so one account can have some of each.
 
 Neither total is money you've lost. They're what the requests behind the signals cost, and someone still has to look at them to say if it was abuse.
 
@@ -130,6 +131,7 @@ everything's fine.
 | `prompt_hash` | hash of the prompt, so repeated prompts show up without storing them | copy-paste bots |
 | `prompt_chars` | length of the prompt in characters | lets the bot check ignore "more", "continue"... |
 | `model` | the model that answered | prices per model when there's no cost (below) |
+| `inviter` | the account that invited this one | invite rings |
 
 ### Your columns are called something else?
 
@@ -196,9 +198,9 @@ That's what your users spent on your site, not what the upstream provider charge
 
 These logs have no emails, and a shared network only links accounts that have something else off
 (like a throwaway email), so without them signup farms can't be found. `--users` brings the emails in
-from the `users` table (exported to CSV, or `GET /api/user/` saved as JSON), joined by user id. Only
-the id, username and email are read, but that file also has password hashes and access tokens, so
-don't leave it lying around. IPs are only there for users who turned on IP logging in their
+from the `users` table (exported to CSV, or `GET /api/user/` saved as JSON), joined by user id, and
+who invited each account (`inviter_id`), for invite rings. Only the id, username, email and inviter
+are read, but that file also has password hashes and access tokens, so don't leave it lying around. IPs are only there for users who turned on IP logging in their
 settings, and there are no prompts, so copy-paste bots are skipped.
 
 ### Checking a LiteLLM setup

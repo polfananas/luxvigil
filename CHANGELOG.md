@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- invite rings: one account inviting 5+ accounts that look off (throwaway emails, a bot's prompts), the
+  usual way to farm invite rewards and welcome credit. Likely abuse when at least half of the invited
+  accounts look off, worth a look below that. Reads an optional `inviter` column, and with New API
+  `--users` brings it in from `inviter_id`. Logs that don't say who invited whom don't get a new line
 - `[trusted] prompts` in `luxvigil.toml`: your own templates (an integration, a nightly job) are never
   taken for a copy-paste bot. The report now shows the start of each bot's prompt hashes, so you can
   find them in your logs and trust them if they're yours
