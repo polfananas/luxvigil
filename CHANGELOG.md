@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.7.0
+
+Invite rings, the usual way to farm invite rewards and welcome credit, and a way to tell luxvigil which templates are your own.
 
 - invite rings: one account inviting 5+ accounts that look off (throwaway emails, a bot's prompts), the
   usual way to farm invite rewards and welcome credit. Likely abuse when at least half of the invited
