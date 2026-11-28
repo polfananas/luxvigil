@@ -145,7 +145,7 @@ def build_report(rows, min_farm=5, min_countries=5, config=None):
 
     # 1. run the checks. Bots go first because farms need them to know which
     #    accounts already look off (see suspect_accounts in farms.py)
-    bots = find_prompt_bots(rows)
+    bots = find_prompt_bots(rows, config=config)
     suspects = suspect_accounts(rows, bots)
     report = Report(
         requests=len(all_rows),
@@ -254,8 +254,12 @@ def _plural(n, word):
 
 
 def _top(items, line):
-    """One line per item for the first SHOW, then a single "...and N more"."""
-    out = [line(x) for x in items[:SHOW]]
+    """One line per item for the first SHOW, then a single "...and N more".
+    `line` can also give back a list, for an item that needs two lines."""
+    out = []
+    for x in items[:SHOW]:
+        text = line(x)
+        out += text if isinstance(text, list) else [text]
     if len(items) > SHOW:
         out.append(f"     …and {len(items) - SHOW:,} more, run with --json to see them all")
     return out
@@ -287,6 +291,12 @@ def _spike_line(spikes):
     return f"     - {worst.why}{also}  ·  {requests:,} requests  ·  ~${extra:,.2f} extra"
 
 
+def _prompt_ids(prompts, shown=3):
+    """The start of each prompt hash, enough to find it and to trust it in luxvigil.toml."""
+    ids = ", ".join(p[:12] for p in prompts[:shown])
+    return ids + (f" +{len(prompts) - shown} more" if len(prompts) > shown else "")
+
+
 def _bot_line(report, b):
     line = f"     - {b.why}  ·  {b.signal_requests:,} repeated requests{_usd(report, b.signal_cost_usd)}"
     if b.big_spenders:
@@ -298,7 +308,8 @@ def _bot_line(report, b):
     if others:
         rest = _usd(report, b.cost_usd - b.signal_cost_usd - b.big_spenders_cost_usd, before=", ~")
         line += f" (+{others:,} other requests{rest}, worth a look)"
-    return line
+    # so it can be found in the logs, or trusted in luxvigil.toml if it's your own automation
+    return [line, f"       prompts: {_prompt_ids(b.prompts)}"]
 
 
 def _printable(line):

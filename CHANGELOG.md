@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `[trusted] prompts` in `luxvigil.toml`: your own templates (an integration, a nightly job) are never
+  taken for a copy-paste bot. The report now shows the start of each bot's prompt hashes, so you can
+  find them in your logs and trust them if they're yours
+
 ## 0.6.0
 
 luxvigil now reads the logs of New API and One API, the gateways most AI resellers and relay sites run on.
