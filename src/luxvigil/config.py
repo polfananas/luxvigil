@@ -3,6 +3,7 @@
     [trusted]
     networks = ["203.0.113.0/24"]   # office, VPN exit, a customer's office...
     devices = ["kiosk-01"]
+    prompts = ["9f2c1a3b4c5d*"]     # your own templates: the hash the report shows for them
 
     [ignore]
     accounts = ["qa_*"]
@@ -17,7 +18,9 @@
     "claude-sonnet-*" = [3, 15]
 
 Trusted networks and devices still get analyzed, they just never link accounts
-into a farm. Ignored accounts, emails and keys are left out of the checks
+into a farm. Trusted prompts are your own automation (an integration, a nightly
+job, a support macro): they're never taken for a bot template, and nothing
+else changes about the accounts sending them. Ignored accounts, emails and keys are left out of the checks
 completely (they still count towards your total spend).
 
 Prices are only used for requests with no cost in the logs and a model column
@@ -43,7 +46,7 @@ DEFAULT_PATH = "luxvigil.toml"
 
 # section -> the keys it can have
 ALLOWED = {
-    "trusted": {"networks", "devices"},
+    "trusted": {"networks", "devices", "prompts"},
     "ignore": {"accounts", "emails", "keys"},
     "farms": {"window_days"},
     "prices": None,  # any model name
@@ -60,6 +63,7 @@ class Config:
 
     trusted_networks: list = field(default_factory=list)
     trusted_devices: set = field(default_factory=set)
+    trusted_prompts: list = field(default_factory=list)  # prompt hashes, wildcards allowed
     ignore_accounts: list = field(default_factory=list)
     ignore_emails: list = field(default_factory=list)
     ignore_keys: list = field(default_factory=list)
@@ -81,6 +85,10 @@ class Config:
         except ValueError:
             return False
         return any(addr in net for net in self.trusted_networks)
+
+    def trusts_prompt(self, prompt_hash):
+        """Is this prompt one of the user's own templates?"""
+        return bool(prompt_hash) and _matches(prompt_hash, self.trusted_prompts)
 
     def ignores(self, r):
         """Should this request be left out of the checks?"""
@@ -168,6 +176,7 @@ def load_config(path=None):
     return Config(
         trusted_networks=networks,
         trusted_devices=set(_strings("trusted", "devices", trusted.get("devices", []))),
+        trusted_prompts=_strings("trusted", "prompts", trusted.get("prompts", [])),
         ignore_accounts=_strings("ignore", "accounts", ignore.get("accounts", [])),
         ignore_emails=_strings("ignore", "emails", ignore.get("emails", [])),
         ignore_keys=_strings("ignore", "keys", ignore.get("keys", [])),

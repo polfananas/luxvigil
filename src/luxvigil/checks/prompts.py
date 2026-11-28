@@ -91,7 +91,8 @@ class PromptBot:
         return f"{len(self.accounts):,} accounts sending {what} over and over ({self.repeats:,} times)"
 
 
-def find_prompt_bots(requests, min_accounts=5, min_repeats=3, min_share=0.2, min_chars=20, max_spread=10):
+def find_prompt_bots(requests, min_accounts=5, min_repeats=3, min_share=0.2, min_chars=20, max_spread=10,
+                     config=None):
     """Return the groups of accounts running the same prompts, biggest cost first.
 
     A prompt is flagged when `min_accounts`+ accounts each sent it `min_repeats`+ times,
@@ -100,6 +101,7 @@ def find_prompt_bots(requests, min_accounts=5, min_repeats=3, min_share=0.2, min
     Prompts known to be shorter than `min_chars` characters are skipped.
     An account that spent more than `max_spread` times the group's median on the
     repeated prompts is listed in big_spenders and left out of the signal.
+    Prompts trusted in the config ([trusted] prompts) are never a template.
     """
     # 1. how many times each account sent each prompt: prompt -> account -> count
     sends = defaultdict(lambda: defaultdict(int))
@@ -109,6 +111,8 @@ def find_prompt_bots(requests, min_accounts=5, min_repeats=3, min_share=0.2, min
         # "more", "go on", "hi": too short to be a template. Unknown length (None) still counts
         if r.prompt_chars is not None and r.prompt_chars < min_chars:
             continue
+        if config and config.trusts_prompt(r.prompt_hash):
+            continue  # the user's own automation
         sends[r.prompt_hash][r.account_id] += 1
 
     # 2. for each prompt, keep the accounts that sent it over and over themselves.
