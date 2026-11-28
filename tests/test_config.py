@@ -148,3 +148,26 @@ def test_cli_uses_prices_from_the_config(tmp_path, capsys):
     config = write(tmp_path, '[prices]\n"cheap-model" = [0.3, 0]\n"big-*" = [30, 0]\n')
     assert main(["scan", str(logs), "--config", str(config)]) == 0
     assert "$30.30 spent" in capsys.readouterr().out
+
+
+def test_trusted_prompts_are_never_a_bot(tmp_path):
+    # a customer's integration: 6 service accounts sending the same nightly template
+    from dataclasses import replace
+    rows = [replace(req(f"svc{k}", f"svc{k}@mailinator.com", f"k{k}"), prompt_hash="9f2c1a3b4c5d6e7f")
+            for k in range(6) for _ in range(4)]
+    assert build_report(rows).bots
+    config = load_config(write(tmp_path, '[trusted]\nprompts = ["9F2C1A3B4C5D*"]\n'))
+    report = build_report(rows, config=config)
+    assert not report.bots
+    assert report.emails  # the throwaway emails still show up: only the prompt is trusted
+
+
+def test_trusted_prompts_must_be_a_list(tmp_path):
+    with pytest.raises(ConfigError, match=r"\[trusted\] prompts"):
+        load_config(write(tmp_path, '[trusted]\nprompts = "9f2c*"\n'))
+
+
+def test_the_report_shows_a_bots_prompts_to_trust_them():
+    from dataclasses import replace
+    rows = [replace(req(f"u{k}", key=f"k{k}"), prompt_hash="9f2c1a3b4c5d6e7f") for k in range(6) for _ in range(4)]
+    assert "prompts: 9f2c1a3b4c5d" in "\n".join(render_text(build_report(rows)))
