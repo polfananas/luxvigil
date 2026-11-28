@@ -33,8 +33,10 @@ table: pass it with --users (the database export, or GET /api/user/ saved as
 JSON) and it's joined in by user id. That matters more than it looks: a shared
 network only links accounts that have something else off, like a throwaway
 email (see checks/farms.py), so without emails signup farms can't be found.
-Only id, username and email are read from it. The rest of that table (password
-hashes, access tokens) is never touched, but it's in the file, so keep it safe.
+It also brings in who invited each account (inviter_id), for invite rings (see
+checks/invites.py). Only id, username, email and inviter_id are read from it.
+The rest of that table (password hashes, access tokens) is never touched, but
+it's in the file, so keep it safe.
 """
 
 import csv
@@ -120,25 +122,32 @@ def _quota_to_usd(raw, per_usd):
         return raw  # let the loader say what's wrong with it, with the row number
 
 
-def read_emails(path):
-    """The users table -> {user id or username: email}. Nothing else from it is kept."""
-    emails = {}
-    for user in _records(path):
+def read_users(path):
+    """The users table -> ({"id:N" or "username:x": email}, {same: inviter's username}).
+    Nothing else from it is kept."""
+    users = list(_records(path))
+    name_of = {_get(u, "id"): _get(u, "username") for u in users if _get(u, "id")}
+    emails, inviters = {}, {}
+    for user in users:
         email = _get(user, "email")
-        if not email:
-            continue
+        inviter_id = _get(user, "inviter_id")
+        # the inviter as the logs will show it: its username, or its id if it's not in the table
+        inviter = (name_of.get(inviter_id) or f"id:{inviter_id}") if inviter_id not in ("", "0") else ""
         for field in ("id", "username"):
             value = _get(user, field)
             if value:
-                emails[f"{field}:{value}"] = email
-    return emails
+                if email:
+                    emails[f"{field}:{value}"] = email
+                if inviter:
+                    inviters[f"{field}:{value}"] = inviter
+    return emails, inviters
 
 
 def read_newapi(path, notes=None, quota_per_usd=None, users=None):
     """New API / One API logs -> (our column names, rows as dicts in our columns).
     `users`: path to the users table, to bring in emails."""
     per_usd = quota_per_usd or QUOTA_PER_USD
-    emails = read_emails(users) if users else {}
+    emails, inviters = read_users(users) if users else ({}, {})
     with_email = set()
     rows, other_types, without_ip, by_id = [], 0, 0, 0
     for record in _records(path):
@@ -153,6 +162,8 @@ def read_newapi(path, notes=None, quota_per_usd=None, users=None):
         email = emails.get(f"id:{_get(record, 'user_id')}") or emails.get(f"username:{_get(record, 'username')}", "")
         if email:
             with_email.add(user)
+        inviter = (inviters.get(f"id:{_get(record, 'user_id')}")
+                   or inviters.get(f"username:{_get(record, 'username')}", ""))
         token = _get(record, "token_id")
         ip = _get(record, "ip")
         without_ip += not ip
@@ -161,6 +172,7 @@ def read_newapi(path, notes=None, quota_per_usd=None, users=None):
             "timestamp": _get(record, "created_at"),
             "account_id": user,
             "email": email,
+            "inviter": inviter,
             "api_key_id": f"token:{token}" if token not in ("", "0") else "",
             "ip": ip,
             "input_tokens": _get(record, "prompt_tokens") or "0",
@@ -191,4 +203,6 @@ def read_newapi(path, notes=None, quota_per_usd=None, users=None):
     columns = [c for c in COLUMNS if c != "ip"] if rows and without_ip == len(rows) else list(COLUMNS)
     if users:
         columns.append("email")
+        if inviters:
+            columns.append("inviter")
     return [*columns, "request_id"], rows

@@ -42,12 +42,15 @@ COLUMNS = {
     "prompt_chars": "length of the prompt in characters (optional), so a short \"more\" is never taken for a bot template",
     "model": "the model that answered (optional), so a missing cost can be worked out with that model's "
              "price from [prices] in luxvigil.toml",
+    "inviter": "the account that invited this one (optional), for invite rings: one account inviting "
+               "a pile of accounts that look off",
 }
 
 # Only when, who and how many tokens are a must. Everything else is optional: a
 # missing column just means the checks that need it are skipped (and the report
 # says so). Cost can be worked out from tokens if you pass prices.
-OPTIONAL = {"email", "api_key_id", "ip", "country", "device_id", "prompt_hash", "cost_usd", "prompt_chars", "model"}
+OPTIONAL = {"email", "api_key_id", "ip", "country", "device_id", "prompt_hash", "cost_usd", "prompt_chars", "model",
+            "inviter"}
 REQUIRED = [c for c in COLUMNS if c not in OPTIONAL]
 
 # Other names people commonly give these columns. Matched without caring about case.
@@ -66,6 +69,7 @@ ALIASES = {
     "cost_usd": ["cost", "total_cost", "spend", "response_cost"],
     "prompt_chars": ["prompt_length", "prompt_len", "prompt_chars_count"],
     "model": ["model_name", "model_id", "llm_model"],
+    "inviter": ["invited_by", "referrer", "referred_by", "inviter_id"],
 }
 
 
@@ -84,6 +88,7 @@ class Request:
     cost_usd: float  # 0.0 when the cost isn't known, check cost_known before reading it as "free"
     prompt_chars: int | None = None  # None when the logs don't say
     cost_known: bool = True  # False when the logs had no cost for this request and there were no prices
+    inviter: str = ""  # the account that invited this one, when the logs say
 
 
 class LogFormatError(ValueError):
@@ -416,6 +421,7 @@ def _read_rows(fieldnames, records, mapping, price_in, price_out, notes, skip_ba
                     cost_usd=cost,
                     prompt_chars=chars,
                     cost_known=cost_known,
+                    inviter=one(cell(r, "inviter")),
                 )
             )
             unknown_cost += not cost_known
