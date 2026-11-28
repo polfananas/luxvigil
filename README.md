@@ -63,6 +63,7 @@ $ luxvigil demo
      - key key_eb500b7a7780b4c2: 13 countries in a single day, 401 IPs, home is GB  ·  400 requests from abroad  ·  ~$17.97
   🤖 1 copy-paste bot, 60 accounts
      - 60 accounts sending the same 5 prompts over and over (3,368 times)  ·  3,368 repeated requests  ·  ~$144.89
+       prompts: 2024fd246c1b, 24d82c76c4b2, 3976c1f2dc8a +2 more
   ✅ no shared Gmail inboxes
   💸 2 spend spikes (could be a launch or a batch job, check first)
      - acc_0100 went from ~$0.02/day to $7.99/day (368x) on 2026-10-28 to 2026-10-30  ·  302 requests  ·  ~$22.76 extra
@@ -94,7 +95,7 @@ The report doesn't ban anyone, you do. What to check before acting on each findi
 
 - **🚨 Account farms** and **🔗 accounts sharing devices**: look at when the accounts signed up and how they pay. "First seen" means first seen in your logs, not when the account was created, so if your export starts in the middle of things, check further back. The devices and networks listed are what links them, start there: one shared office laptop can pull two unrelated groups together.
 - **🔑 Keys used from many countries**: ask the owner. A customer with servers in several regions looks exactly the same. If it's not them, rotate the key.
-- **🤖 Copy-paste bots**: look at the prompt behind the hash. Someone using your free tier as an API, or a legit integration sending a fixed template?
+- **🤖 Copy-paste bots**: look at the prompt behind the hash (the report shows the start of each one). Someone using your free tier as an API, or a legit integration sending a fixed template? If it's yours, put it under `[trusted] prompts` in `luxvigil.toml` and it won't come up again.
 - **📧 Throwaway emails and 📮 shared Gmail inboxes**: on their own, mostly people testing. They matter when the same accounts also show up in a stronger finding.
 - **💸 Spend spikes**: a launch, a batch job or a new big customer look the same as abuse here. Check what the requests were.
 
@@ -289,6 +290,7 @@ Your office, your VPN or a big customer behind one network will look like a farm
 [trusted]
 networks = ["203.0.113.0/24"]  # office, VPN exit, a customer's office...
 devices = ["kiosk-01"]
+prompts = ["9f2c1a3b4c5d*"]  # your own templates, by the hash the report shows
 
 [ignore]
 accounts = ["qa_*"]
@@ -303,7 +305,7 @@ window_days = 30  # how close together accounts have to show up on a device (0 =
 "claude-sonnet-*" = [3, 15]  # the exact name wins, then the first pattern that matches
 ```
 
-Trusted networks and devices are still checked, they just never link accounts into a farm. Ignored accounts are skipped completely, but still count towards your total spend. `window_days` is 30 by default: a reasonable guess for how fast farms sign up, not a measured number (see [benchmarks/](https://github.com/polfananas/luxvigil/tree/main/benchmarks) for what changing it does on the one labeled dataset we have).
+Trusted networks and devices are still checked, they just never link accounts into a farm. Trusted prompts are never taken for a bot template, and everything else about the accounts sending them is still checked. Ignored accounts are skipped completely, but still count towards your total spend. `window_days` is 30 by default: a reasonable guess for how fast farms sign up, not a measured number (see [benchmarks/](https://github.com/polfananas/luxvigil/tree/main/benchmarks) for what changing it does on the one labeled dataset we have).
 
 No logs handy? `luxvigil demo` scans fake ones for you, or make your own to play with:
 
