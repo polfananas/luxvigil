@@ -36,10 +36,15 @@ from dataclasses import dataclass, field
 from luxvigil.checks import find_disposable_emails, find_farms, find_prompt_bots, find_shared_keys, find_spikes
 from luxvigil.checks.aliases import find_gmail_aliases
 from luxvigil.checks.farms import DEFAULT_WINDOW_DAYS, suspect_accounts
+from luxvigil.checks.invites import find_invite_rings
 from luxvigil.checks.keys import is_away
 
 # the checks, in the order the report shows them
-CHECKS = ["account farms", "disposable emails", "shared or leaked keys", "copy-paste bots",
+# Most logs don't say who invited whom, and most accounts weren't invited by anyone:
+# for invite rings, "skipped" or "only had data for 3%" would be noise on every run
+QUIET = {"invite rings"}
+
+CHECKS = ["account farms", "invite rings", "disposable emails", "shared or leaked keys", "copy-paste bots",
           "shared Gmail inboxes", "spend spikes"]
 
 
@@ -51,6 +56,7 @@ class Report:
     first_seen: object
     last_seen: object
     farms: list = field(default_factory=list)
+    invites: list = field(default_factory=list)
     emails: object = None
     keys: list = field(default_factory=list)
     bots: list = field(default_factory=list)
@@ -83,7 +89,8 @@ class Report:
 
     @property
     def clean(self):
-        return not (self.farms or self.emails or self.keys or self.bots or self.spikes or self.aliases)
+        return not (self.farms or self.invites or self.emails or self.keys or self.bots or self.spikes
+                    or self.aliases)
 
 
 def _coverage(rows):
@@ -95,6 +102,7 @@ def _coverage(rows):
     """
     return {
         "account farms": sum(1 for r in rows if r.device_id or r.ip),
+        "invite rings": sum(1 for r in rows if r.inviter),
         "disposable emails": sum(1 for r in rows if r.email),
         "shared or leaked keys": sum(1 for r in rows if r.api_key_id and r.country),
         "copy-paste bots": sum(1 for r in rows if r.prompt_hash),
@@ -118,6 +126,9 @@ def _skipped_checks(rows, coverage, suspects):
         # IPs alone never link anyone, see farms.py: only accounts that already look off
         skipped["account farms"] = ("no devices in the logs, and IPs only link accounts that already "
                                     "look off (none did)")
+    if not coverage["invite rings"]:
+        # most logs don't say who invited whom: the text report leaves it out (see QUIET)
+        skipped["invite rings"] = "no inviter in the logs (New API: pass --users)"
     if not coverage["disposable emails"]:
         skipped["disposable emails"] = "no emails in the logs"
         skipped["shared Gmail inboxes"] = "no emails in the logs"
@@ -159,24 +170,31 @@ def build_report(rows, min_farm=5, min_countries=5, config=None):
         bots=bots,
         spikes=find_spikes(rows),
         aliases=find_gmail_aliases(rows),
+        invites=find_invite_rings(rows, suspects, min_accounts=min_farm),
     )
 
     # 2. sort accounts by how strong the evidence against them is
     likely_farms = [farm for farm in report.farms if farm.likely]
     farm_of = {a: farm for farm in likely_farms for a in farm.accounts}  # their requests on the shared stuff
     bot_of = {a: bot for bot in report.bots for a in bot.accounts}  # the repeated prompts are likely abuse
+    ring_of = {a: g for g in report.invites if g.likely for a in g.accounts}  # all they did is likely abuse
     # whole traffic worth a look: a throwaway email, a shared inbox, or whatever
     # a bot account sent besides the repeated prompts
     weak = set(report.emails.accounts) if report.emails else set()
     weak |= {a for g in report.aliases for a in g.accounts}
     weak |= {a for farm in report.farms for a in farm.accounts}  # the rest of what they did
     weak |= set(bot_of)
+    weak |= {a for g in report.invites for a in g.accounts}  # rings that aren't likely
+    weak |= {g.inviter for g in report.invites}  # what the inviter spent, maybe its rewards
 
     away = {k.key: k.home_country for k in report.keys}  # leaked key -> its home country
 
     def is_likely(r):
         farm = farm_of.get(r.account_id)
         if farm is not None and farm.is_signal(r):
+            return True
+        ring = ring_of.get(r.account_id)
+        if ring is not None and ring.is_signal(r):
             return True
         home = away.get(r.api_key_id)
         if home is not None and is_away(r, home):  # the same test the key check uses
@@ -291,6 +309,14 @@ def _spike_line(spikes):
     return f"     - {worst.why}{also}  ·  {requests:,} requests  ·  ~${extra:,.2f} extra"
 
 
+def _ring_line(report, g):
+    line = f"     - {g.why}  ·  {g.requests:,} requests{_usd(report, g.cost_usd)}"
+    if g.inviter_requests:
+        line += (f" (+{_plural(g.inviter_requests, 'request')} by {g.inviter} itself"
+                 f"{_usd(report, g.inviter_cost_usd, before=', ~')}, worth a look)")
+    return line
+
+
 def _prompt_ids(prompts, shown=3):
     """The start of each prompt hash, enough to find it and to trust it in luxvigil.toml."""
     ids = ", ".join(p[:12] for p in prompts[:shown])
@@ -346,7 +372,7 @@ def _coverage_lines(report):
     total = report.checked_requests
     for check in CHECKS:
         n = report.coverage.get(check, total)
-        if check not in report.skipped and 0 < n < total:
+        if check not in report.skipped and check not in QUIET and 0 < n < total:
             out.append(f"  ◐ {check} only had data for {n / total:.0%} of requests ({n:,} of {total:,})")
     return out
 
@@ -381,7 +407,7 @@ def _render(report):
     if report.clean:
         out.append("  ✅ nothing suspicious found")
         # "nothing found" means less if some checks couldn't look, or only looked at part of the logs
-        out += [_nothing(report, check) for check in report.skipped]
+        out += [_nothing(report, check) for check in report.skipped if check not in QUIET]
         out += _coverage_lines(report)
         return out
 
@@ -405,6 +431,16 @@ def _render(report):
         out.append(f"  🔗 {_plural(len(related), 'group')} of accounts sharing devices or networks, {n:,} accounts "
                    "(worth a look)")
         out += _top(related, farm_line)
+
+    if report.invites:
+        n = sum(len(g.accounts) for g in report.invites)
+        likely_rings = sum(g.likely for g in report.invites)
+        label = "likely abuse" if likely_rings == len(report.invites) else (
+            "worth a look" if not likely_rings else f"{likely_rings} likely abuse")
+        out.append(f"  🎟️  {_plural(len(report.invites), 'invite ring')}, {n:,} accounts ({label})")
+        out += _top(report.invites, lambda g: _ring_line(report, g))
+    elif "invite rings" not in report.skipped:
+        out.append(_nothing(report, "invite rings"))
 
     if report.emails:
         e = report.emails
